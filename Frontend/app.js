@@ -578,7 +578,7 @@ const I18N = {
     about_dev_title: 'Msanidi Programu',
     about_dev_desc: '<b>Daxon Technology</b>, Mbeya, Tanzania.<br>Damian Daud Malunda, Mwanzilishi na Mkurugenzi Mkuu.<br><a href="mailto:daxontech1@gmail.com">daxontech1@gmail.com</a><br><a href="https://damianmalunda.isroot.in/" target="_blank" rel="noopener noreferrer">damianmalunda.isroot.in</a>',
     about_services: 'Huduma za Daxon Technology: Uundaji wa programu, Usanifu wa picha (graphic design), Msaada wa IT, na Matengenezo ya vifaa vya elektroniki.',
-    about_version: 'Toleo 1.0. Majibu ya AI ni ya ushauri wa jumla; kwa magonjwa makali na dawa zilizoidhinishwa, wasiliana na daktari wa mifugo au afisa ugani.',
+    about_version: 'Version 1.0. AI outputs provide general agricultural advice; for critical diseases and prescription medications, always consult a certified veterinarian or agricultural extension officer.',
     toast_lang_changed: 'Lugha imebadilishwa kuwa Kiswahili',
     perm_file_disabled: 'Ruhusa ya faili imezimwa kwenye Mipangilio.',
     perm_camera_disabled: 'Ruhusa ya kamera imezimwa kwenye Mipangilio.',
