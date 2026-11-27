@@ -1218,6 +1218,7 @@ function applyPrefs(){
 
 function render(){
   applyPrefs();
+  if(window.MimiPageModules)window.MimiPageModules.activate(S.view==='section'?'learn':S.view);
   const navEl=$('#nav');
   if(navEl){
     const brandSub=navEl.querySelector('.brand small');
