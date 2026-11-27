@@ -46,9 +46,19 @@ const I18N = {
     search_crop_ph: 'Search the crop you want to grow',
     search_animal_ph: 'Search the animal you want to raise',
     tab_overview: 'Overview',
+    tab_web: 'Web',
     tab_photos: 'Photos',
     tab_videos: 'Short videos',
     tab_history: 'History',
+    search_loading: 'Searching...',
+    search_empty_query: 'Type what you want to search above.',
+    search_no_results: 'No results found',
+    search_failed: 'Search is unavailable right now.',
+    search_read_more: 'Read more on Wikipedia',
+    search_clear: 'Clear',
+    search_submit: 'Search',
+    search_video_fallback: 'Video search is unavailable. Try these services:',
+    video_play: 'Play video',
     no_history: 'No history',
     no_history_sub: 'Your search topics will appear here.',
     btn_clear_history: 'Clear history',
@@ -327,9 +337,19 @@ const I18N = {
     search_crop_ph: 'Tafuta zao unalotaka kulima',
     search_animal_ph: 'Tafuta mnyama unayemfuga',
     tab_overview: 'Maelezo',
+    tab_web: 'Mtandao',
     tab_photos: 'Picha',
     tab_videos: 'Video fupi',
     tab_history: 'Historia',
+    search_loading: 'Inatafuta...',
+    search_empty_query: 'Andika unachotaka kutafuta hapo juu.',
+    search_no_results: 'Hakuna matokeo yaliyopatikana',
+    search_failed: 'Utafutaji haupatikani kwa sasa.',
+    search_read_more: 'Soma zaidi kwenye Wikipedia',
+    search_clear: 'Futa',
+    search_submit: 'Tafuta',
+    search_video_fallback: 'Utafutaji wa video haupatikani. Jaribu huduma hizi:',
+    video_play: 'Cheza video',
     no_history: 'Hakuna historia',
     no_history_sub: 'Mada zako za utafutaji zitaonekana hapa.',
     btn_clear_history: 'Futa historia',
@@ -1180,7 +1200,7 @@ async function runAI(turns,o){o=o||{};
 function aiErr(e){const c=e&&e.code;if(c==='cancelled')return'';if(c==='rate_limited')return'AI usage limit reached. Please try again later.';if(c==='upstream_error'||c==='empty_completion')return'AI service is unavailable right now. Please try again.';if(c==='prompt_too_large')return'The message is too long. Please shorten it and try again.';return'AI service is currently offline or unreachable.'}
 
 /* ============ router ============ */
-const S={view:'home',sec:'kilimo',tab:'jifunze',ltab:'kazi',ct:'chats',thread:null,cv:null,stream:{tab:'you',q:'',focus:null},learn:{q:'',tab:'maelezo',doc:null,media:{query:'',loading:false,results:[],error:null},mediaRequest:0},auth:'login',ptab:'maudhui'};
+const S={view:'home',sec:'kilimo',tab:'jifunze',ltab:'kazi',ct:'chats',thread:null,cv:null,stream:{tab:'you',q:'',focus:null},learn:{q:'',tab:'maelezo',doc:null,media:{query:'',loading:false,results:[],error:null},mediaRequest:0,web:{query:'',loading:false,loaded:false,results:[],wiki:null,error:null},vid:{query:'',loading:false,loaded:false,results:[],error:null},webRequest:0,vidRequest:0},auth:'login',ptab:'maudhui'};
 const VIEWS={},POST={},SECTAB={},ACT={},FORM={};
 const chatPal=()=>ST().chatTheme==='system'?(ST().dark?'dark':'light'):ST().chatTheme;
 
@@ -1277,7 +1297,7 @@ VIEWS.home=()=>{const u=curUser();
    </button>
   </div></div>`};
 
-ACT.openSec=el=>{go('section',{sec:el.dataset.sec,tab:'menu',ltab:'kazi',learn:{q:'',tab:'maelezo',doc:null,media:{query:'',loading:false,results:[],error:null},mediaRequest:0}})};
+ACT.openSec=el=>{go('section',{sec:el.dataset.sec,tab:'menu',ltab:'kazi',learn:{q:'',tab:'maelezo',doc:null,media:{query:'',loading:false,results:[],error:null},mediaRequest:0,web:{query:'',loading:false,loaded:false,results:[],wiki:null,error:null},vid:{query:'',loading:false,loaded:false,results:[],error:null},webRequest:0,vidRequest:0}})};
 ACT.stab=el=>{S.tab=el.dataset.t;render()};
 ACT.sectionEntry=el=>{S.tab=el.dataset.t;render()};
 ACT.sectionMenu=()=>{S.tab='menu';render()};
@@ -1403,18 +1423,32 @@ function mediaHTML(kind){const q=S.learn.q.trim(),lab=kind==='image'?t('tab_phot
   if(!q)return`<div class="empty"><b>${lab}</b>${t('search_first_note')}</div>`;
   const encoded=encodeURIComponent(q+' Tanzania');
   if(kind==='video'){
-    const links=[
-      ['YouTube Shorts',`https://www.youtube.com/results?search_query=${encodeURIComponent('shorts '+q+' Tanzania')}`],
-      ['YouTube',`https://www.youtube.com/results?search_query=${encoded}`],
-      ['Google Videos',`https://www.google.com/search?tbm=vid&q=${encoded}`],
-      ['TikTok',`https://www.tiktok.com/search?q=${encoded}`],
-      ['Facebook',`https://www.facebook.com/search/videos/?q=${encoded}`]
-    ];
+    const vid=S.learn.vid;
+    let apiBody='';
+    if(vid.query!==q||vid.loading)apiBody=`<div class="gs-msg gs-learn-msg"><div class="gs-spin"></div>${t('search_loading')}</div>`;
+    else if(vid.error){
+      const links=[
+        ['YouTube Shorts',`https://www.youtube.com/results?search_query=${encodeURIComponent('shorts '+q+' Tanzania')}`],
+        ['YouTube',`https://www.youtube.com/results?search_query=${encoded}`],
+        ['Google Videos',`https://www.google.com/search?tbm=vid&q=${encoded}`],
+        ['TikTok',`https://www.tiktok.com/search?q=${encoded}`],
+        ['Facebook',`https://www.facebook.com/search/videos/?q=${encoded}`]
+      ];
+      apiBody=`<div class="gs-note">${esc(vid.error)} ${esc(t('search_video_fallback'))}</div><div class="engines">${links.map(([n,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${esc(n)}</a>`).join('')}</div>`;
+    }else if(!vid.results.length){
+      apiBody=`<div class="gs-msg gs-learn-msg">${esc(t('search_no_results'))}</div>`;
+    }else{
+      apiBody=`<div class="gs-vgrid">${vid.results.map(v=>{
+        if(!/^[A-Za-z0-9_-]{11}$/.test(v.id||''))return '';
+        const safeThumb=/^https?:\/\//i.test(v.thumbnail||'')?v.thumbnail:'';
+        return`<div class="gs-vcard"><button type="button" class="gs-player" data-act="playLearnVid" data-id="${esc(v.id)}" aria-label="${esc(t('video_play')+': '+(v.title||''))}">${safeThumb?`<img src="${esc(safeThumb)}" alt="" loading="lazy">`:''}<span class="gs-play"></span>${v.duration?`<span class="gs-dur">${esc(v.duration)}</span>`:''}</button><div class="gs-vtitle">${esc(v.title||'')}</div><div class="gs-vch">${esc(v.channel||'')}</div></div>`;
+      }).join('')}</div>`;
+    }
     const words=q.toLowerCase().split(/\s+/).filter(w=>w.length>3&&!['jinsi','kulima','kufuga','how','to','grow','raise'].includes(w));
     const ps=DB.posts.filter(p=>p.kind==='video'&&safeSrc(p.src)&&words.some(w=>(p.text+' '+p.caption+' '+p.tag).toLowerCase().includes(w)));
-    return`<p class="muted">${t('btn_search')} videos for “${esc(q)}”</p><div class="engines">${links.map(([n,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${n}</a>`).join('')}</div>
+    return`<div class="gs">${apiBody}
     <h3 style="font:800 1.05rem var(--font-display);margin:1rem 0 .5rem">${t('videos_farmers')}</h3>
-    ${ps.length?`<div class="thumbs">${ps.map(thumbHTML).join('')}</div>`:`<div class="note">${t('no_videos')}</div>`}`;
+    ${ps.length?`<div class="thumbs">${ps.map(thumbHTML).join('')}</div>`:`<div class="note">${t('no_videos')}</div>`}</div>`;
   }
   const media=S.learn.media;
   if(media.query!==q||media.loading)return`<p class="muted">${t('searching_commons')} <span class="pulse"></span></p>`;
@@ -1456,16 +1490,79 @@ async function loadCommonsImages(query){
   if(S.view==='section'&&S.tab==='jifunze'&&S.learn.tab==='picha')refreshSec();
 }
 
+const gsHost=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return''}};
+const gsCrumb=u=>{try{const x=new URL(u),p=x.pathname.split('/').filter(Boolean).slice(0,2).join(' › ');return x.hostname.replace(/^www\./,'')+(p?' › '+p:'')}catch(e){return u}};
+const gsFav=h=>`<span class="gs-fav"><img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=32" alt="" loading="lazy" onerror="this.remove()"><b>${esc((h[0]||'?').toUpperCase())}</b></span>`;
+const gsWiki=w=>{if(!w||!/^https:\/\//.test(w.url||''))return'';return`<div class="gs-wiki">${w.thumbnail&&/^https:\/\//.test(w.thumbnail)?`<img class="gs-wimg" src="${esc(w.thumbnail)}" alt="" loading="lazy">`:''}<div class="gs-wtxt"><div class="gs-wt">${esc(w.title||'')}</div><p class="gs-wp">${esc(w.extract||'')}</p><a class="gs-wl" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${t('search_read_more')}</a></div></div>`};
+
+async function gsFetch(kind,q){
+  const response=await fetch(`${API_BASE}/api/v1/search/${kind}?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(curLang())}`);
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:t('search_failed'));
+  return kind==='wiki'?(data.result||null):(data.results||[]);
+}
+
+async function loadLearnWeb(query){
+  const q=query.trim(),web=S.learn.web;
+  if(!q)return;
+  if(web.query===q&&(web.loading||web.loaded))return;
+  const request=++S.learn.webRequest;
+  Object.assign(web,{query:q,loading:true,results:[],wiki:null,error:null});
+  refreshSec();
+  try{
+    const [results,wiki]=await Promise.all([gsFetch('web',q),gsFetch('wiki',q).catch(()=>null)]);
+    if(request!==S.learn.webRequest)return;
+    Object.assign(web,{query:q,loading:false,loaded:true,results,wiki,error:null});
+  }catch(error){
+    if(request!==S.learn.webRequest)return;
+    Object.assign(web,{query:q,loading:false,loaded:true,results:[],wiki:null,error:error.message||t('search_failed')});
+  }
+  if(S.view==='section'&&S.learn.tab==='web')refreshSec();
+}
+
+async function loadLearnVideos(query){
+  const q=query.trim(),vid=S.learn.vid;
+  if(!q)return;
+  if(vid.query===q&&(vid.loading||vid.loaded))return;
+  const request=++S.learn.vidRequest;
+  Object.assign(vid,{query:q,loading:true,results:[],error:null});
+  refreshSec();
+  try{
+    const results=await gsFetch('videos',q);
+    if(request!==S.learn.vidRequest)return;
+    Object.assign(vid,{query:q,loading:false,loaded:true,results,error:null});
+  }catch(error){
+    if(request!==S.learn.vidRequest)return;
+    Object.assign(vid,{query:q,loading:false,loaded:true,results:[],error:error.message||t('search_failed')});
+  }
+  if(S.view==='section'&&S.learn.tab==='video')refreshSec();
+}
+
+function learnWebHTML(){
+  const q=S.learn.q.trim(),web=S.learn.web;
+  if(!q)return`<div class="gs gs-msg">${t('search_empty_query')}</div>`;
+  if(web.query!==q||web.loading)return`<div class="gs gs-msg"><div class="gs-spin"></div>${t('search_loading')}</div>`;
+  if(web.error)return`<div class="gs gs-msg">${esc(web.error)}</div>`;
+  if(!web.results.length&&!web.wiki)return`<div class="gs gs-msg">${esc(t('search_no_results'))} <b>${esc(q)}</b></div>`;
+  return`<div class="gs">${gsWiki(web.wiki)}${web.results.map(r=>{
+    const safe=/^https?:\/\//i.test(r.url||'');
+    if(!safe)return '';
+    const h=gsHost(r.url);
+    return`<div class="gs-res"><a class="gs-site" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${gsFav(h)}<span class="gs-sn"><span class="gs-sname">${esc(h)}</span><span class="gs-crumb">${esc(gsCrumb(r.url))}</span></span></a><a class="gs-title" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title||r.url)}</a><p class="gs-desc">${esc(r.description||'')}</p></div>`;
+  }).join('')}</div>`;
+}
+
 function historyHTML(){const h=P().history||[];if(!h.length)return`<div class="empty"><b>${t('no_history')}</b>${t('no_history_sub')}</div>`;
   return`<div class="list">${h.map((x,i)=>`<button class="item" data-act="hist" data-i="${i}">${ic('clock')}<span class="grow">${esc(x.q)}</span><span class="muted small">${ago(x.ts)}</span></button>`).join('')}</div><p style="margin-top:1rem"><button class="btn danger sm" data-act="clearHist">${t('btn_clear_history')}</button></p>`}
 
 function learnHTML(){const k=S.sec,T=SEC[k],L=S.learn,isSw=curLang()==='sw';
-  const tabs=[['maelezo',t('tab_overview')],['picha',t('tab_photos')],['video',t('tab_videos')],['historia',t('tab_history')]];
+  const tabs=[['maelezo',t('tab_overview')],['web',t('tab_web')],['picha',t('tab_photos')],['video',t('tab_videos')],['historia',t('tab_history')]];
   const topicList=isSw?(T.topics_sw||T.topics):T.topics;
   let body;
   if(L.tab==='maelezo')body=L.doc?docHTML():`<p class="muted small">${k==='kilimo'?'Learn modern farming techniques. Choose a topic or search.':'Learn modern livestock keeping. Choose a topic or search.'}</p><div style="margin-top:.4rem">${topicList.map(item=>`<button class="topic" data-act="topic" data-q="${esc(item)}"><span class="dot"></span>${esc(item)}</button>`).join('')}</div>`;
+  else if(L.tab==='web')body=learnWebHTML();
   else if(L.tab==='picha')body=mediaHTML('image');else if(L.tab==='video')body=mediaHTML('video');else body=historyHTML();
-  return`<form class="searchbar" data-form="learn" role="search">${ic('search')}<input name="q" value="${esc(L.q)}" placeholder="${k==='kilimo'?t('search_crop_ph'):t('search_animal_ph')}" aria-label="Search" autocomplete="off"><button class="btn sm">${t('btn_search')}</button></form>
+  return`<form class="searchbar gs-search" data-form="learn" role="search">${ic('search','gs-bar-ic')}<input name="q" value="${esc(L.q)}" placeholder="${k==='kilimo'?t('search_crop_ph'):t('search_animal_ph')}" aria-label="${t('search_submit')}" autocomplete="off">${L.q?`<button type="button" class="gs-clear" data-act="learnClear" aria-label="${t('search_clear')}">${ic('x')}</button>`:''}<button type="submit" class="gs-go" aria-label="${t('search_submit')}">${ic('search')}</button></form>
   <div class="tabs" role="tablist">${tabs.map(([i,l])=>`<button role="tab" class="${L.tab===i?'on':''}" data-act="ltab" data-t="${i}">${l}</button>`).join('')}</div>${body}`}
 
 SECTAB.jifunze=learnHTML;
@@ -1474,8 +1571,14 @@ ACT.ltab=el=>{
   S.learn.tab=tab;
   refreshSec();
   if(q&&tab==='picha')loadCommonsImages(q);
+  if(q&&tab==='web')loadLearnWeb(q);
+  if(q&&tab==='video')loadLearnVideos(q);
 };
 ACT.retryCommons=()=>{S.learn.media.query='';loadCommonsImages(S.learn.q)};
+ACT.retryLearnWeb=()=>{S.learn.web.query='';loadLearnWeb(S.learn.q)};
+ACT.retryLearnVideos=()=>{S.learn.vid.query='';loadLearnVideos(S.learn.q)};
+ACT.learnClear=()=>{const L=S.learn;L.q='';L.doc=null;Object.assign(L.web,{query:'',loading:false,loaded:false,results:[],wiki:null,error:null});Object.assign(L.vid,{query:'',loading:false,loaded:false,results:[],error:null});L.tab='maelezo';refreshSec()};
+ACT.playLearnVid=el=>{const id=el.dataset.id;if(!/^[A-Za-z0-9_-]{11}$/.test(id||''))return;el.outerHTML=`<div class="gs-player"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1" title="YouTube video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`};
 ACT.topic=el=>openDoc(el.dataset.q);
 ACT.docBack=()=>{S.learn.doc=null;refreshSec()};
 ACT.hist=el=>{const h=P().history[+el.dataset.i];if(h)openDoc(h.q)};
@@ -1483,7 +1586,7 @@ ACT.clearHist=()=>{P().history=[];save();refreshSec()};
 FORM.learn=f=>{const q=fv(f,'q').trim();if(!q)return toast(curLang()==='en'?'Enter what you want to search.':'Andika unachotaka kutafuta.');openDoc(q)};
 FORM.more=f=>{const q=fv(f,'q').trim();if(q)askMore(q)};
 
-async function openDoc(q){const L=S.learn,k=S.sec,isSw=curLang()==='sw';L.q=q;L.tab='maelezo';const d=L.doc={q,text:'',qa:[],busy:true,src:'ai'};
+async function openDoc(q){const L=S.learn,k=S.sec,isSw=curLang()==='sw';if(L.q!==q){Object.assign(L.web,{query:'',loading:false,loaded:false,results:[],wiki:null,error:null});Object.assign(L.vid,{query:'',loading:false,loaded:false,results:[],error:null});L.webRequest++;L.vidRequest++}L.q=q;L.tab='maelezo';const d=L.doc={q,text:'',qa:[],busy:true,src:'ai'};
   const h=P().history=(P().history||[]).filter(x=>x.q.toLowerCase()!==q.toLowerCase());h.unshift({q,ts:now()});P().history=h.slice(0,30);save();refreshSec();
   const prompt=isSw
     ?`Andika mwongozo wa kina kuhusu: "${q}" (${k==='kilimo'?'kilimo':'ufugaji'}, Tanzania). Muundo: sentensi 2 za muhtasari; kisha vichwa ndani ya ** ** kama Maandalizi, Kupanda, Mbolea, Wadudu na magonjwa, Mavuno na masoko. Vidokezo vifupi vya vitendo.`

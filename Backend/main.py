@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from api import user, ai, media, communication
+from api import user, ai, media, communication, websearch
 from core.config import settings
 
 app = FastAPI(title="MIMI NI MKULIMA API")
@@ -28,6 +28,7 @@ app.include_router(user.router, prefix="/api/v1", tags=["users_compat"])
 app.include_router(ai.router, prefix="/api/v1/ai", tags=["ai"])
 app.include_router(media.router, prefix="/api/v1/media", tags=["media"])
 app.include_router(communication.router, prefix="/api/v1/communications", tags=["communications"])
+app.include_router(websearch.router, prefix="/api/v1/search", tags=["search"])
 
 @app.get("/")
 async def root():

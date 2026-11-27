@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash"
     GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3-flash-preview,gemini-flash-lite-latest"
+    BRAVE_API_KEY: str = ""
+    YOUTUBE_API_KEY: str = ""
     BREVO_API_KEY: str = ""
     BREVO_SENDER_EMAIL: str = "damianmalunda123@gmail.com"
     BREVO_SENDER_NAME: str = "MIMI NI MKULIMA"
