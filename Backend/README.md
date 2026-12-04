@@ -8,7 +8,7 @@ From this directory, install `requirements.txt` and start the API:
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The API serves the frontend on the same origin at `http://127.0.0.1:8000/`. Accounts and private text messages are stored in `communications.sqlite3` by default; set `COMMS_DB_PATH` to choose another persistent location.
+The API serves the frontend on the same origin at `http://127.0.0.1:8000/`. Accounts, public posts, and private text messages are stored in `communications.sqlite3` by default; set `COMMS_DB_PATH` to choose another persistent location. Every client must use the same backend instance and persistent database to share the public stream. The stream and its content search use the backend posts API, so users can browse and search posts without having published anything themselves. On startup, MP4 files present in `Assets/uploads/` are added once to the stream as video posts from the built-in admin; keep that directory available to the backend so the video URLs continue to work.
 
 ## Expert communication
 

@@ -201,7 +201,6 @@ const I18N = {
     stream_tab_you: 'For You',
     stream_tab_friends: 'Friends',
     search_stream_ph: 'Search content',
-    stream_search_web: 'Search on',
     no_stream_results: 'No results found',
     no_stream_friends: 'Follow creators on "For You" to see their updates here.',
     comments_title: 'Comments',
@@ -492,7 +491,6 @@ const I18N = {
     stream_tab_you: 'Kwa Ajili Yako',
     stream_tab_friends: 'Marafiki',
     search_stream_ph: 'Tafuta maudhui',
-    stream_search_web: 'Tafuta pia:',
     no_stream_results: 'Hakuna matokeo yaliyopatikana',
     no_stream_friends: 'Fuata watu kwenye "Kwa Ajili Yako" ili uone machapisho yao hapa.',
     comments_title: 'Maoni',
@@ -1932,8 +1930,8 @@ ACT.ledDel=el=>{const o=farmOf(S.sec);o.ledger=o.ledger.filter(x=>x.id!==el.data
 ACT.farmLoc=()=>{if(!navigator.geolocation)return toast('Geolocation is not supported by your browser.');navigator.geolocation.getCurrentPosition(p=>{const o=farmOf(S.sec);o.place=`${(o.place||'').replace(/\s*\(.*?\)\s*$/,'')} (${p.coords.latitude.toFixed(2)}, ${p.coords.longitude.toFixed(2)})`.trim();save();render()},()=>toast('Could not retrieve location. Please allow browser location access.'))};
 
 /* ============ account ============ */
-const creatorName=id=>(DB.users[id]&&DB.users[id].name)||'User';
-const post=id=>DB.posts.find(p=>p.id===id);
+const creatorName=id=>(DB.users[id]&&DB.users[id].name)||(SHARED_POSTS.find(p=>p.by===id)||{}).name||'User';
+const post=id=>DB.posts.find(p=>p.id===id)||SHARED_POSTS.find(p=>p.id===id);
 VIEWS.account=()=>{const u=curUser();return u?profileHTML(u):authHTML()};
 
 let PENDING_RESET=null;
@@ -1942,6 +1940,7 @@ const API_BASE=API_ORIGIN;
 const AUTH_API_BASE=`${API_BASE}/api/v1`;
 const normalizePhone=value=>{let number=value.replace(/[^\d+]/g,'');if(number.startsWith('00'))number='+'+number.slice(2);else if(number.startsWith('0'))number='+255'+number.slice(1);else if(!number.startsWith('+'))number='+'+number;return number};
 function maskContact(value,channel){if(channel==='email'){const [name,domain]=value.split('@');return `${name.slice(0,1)}***@${domain}`}return `${'*'.repeat(Math.max(0,value.length-3))}${value.slice(-3)}`}
+async function postsRequest(path='',data,method=data?'POST':'GET'){let response;try{response=await fetch(`${AUTH_API_BASE}/posts${path}`,{method,credentials:'include',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined})}catch(e){throw new Error(curLang()==='sw'?'Imeshindwa kuwasiliana na seva ya machapisho.':'Could not connect to the posts server.')}const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.detail||(curLang()==='sw'?'Imeshindwa kuhifadhi chapisho.':'Could not save the post.'));return result}
 function passwordField(name,label,autocomplete){return`<label class="lab">${label}<span class="password-field"><input class="field" id="${name}" name="${name}" type="password" required minlength="8" maxlength="100" autocomplete="${autocomplete}"><button type="button" class="icon-btn" data-act="togglePassword" data-target="${name}" aria-label="${t('btn_show_pw')}" title="${t('btn_show_pw')}">${ic('eye')}</button></span></label>`}
 async function authPost(path,data){let response;try{response=await fetch(`${AUTH_API_BASE}${path}`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})}catch(e){throw new Error(t('verification_unavailable'))}const result=await response.json().catch(()=>({}));if(!response.ok){const err=new Error((result.detail&&result.detail.message)||result.detail||(response.status===503||response.status>=500?t('verification_unavailable'):response.status===429?t('otp_retry_later'):t('verification_failed')));err.status=response.status;err.data=result.detail||result;throw err}return result}
 async function authGet(path){let response;try{response=await fetch(`${AUTH_API_BASE}${path}`,{method:'GET',credentials:'include',headers:{'Accept':'application/json'}})}catch(e){throw new Error(t('verification_unavailable'))}const result=await response.json().catch(()=>({}));if(!response.ok){const err=new Error((result.detail&&result.detail.message)||result.detail||t('verification_unavailable'));err.status=response.status;err.data=result.detail||result;throw err}return result}
@@ -2583,11 +2582,12 @@ async function checkPostContent(text,cap,tag){
   };
 }
 
-function feedPosts(){const u=curUser(),q=S.stream.q.toLowerCase();let a=DB.posts.slice().sort((x,y)=>y.ts-x.ts);
-  if(S.stream.tab==='friends')a=u?a.filter(p=>p.by===u.id||u.following.includes(p.by)):[];
+let SHARED_POSTS=[],SHARED_POSTS_LOADED=false;
+function feedPosts(){const u=curUser(),q=S.stream.q.toLowerCase();let a=(SHARED_POSTS_LOADED?SHARED_POSTS:DB.posts).slice().sort((x,y)=>y.ts-x.ts);
+  if(S.stream.tab==='friends')a=u?a.filter(p=>p.by===u.id||p.by===u.remoteId||u.following.includes(p.by)):[];
   if(q)a=a.filter(p=>((p.text||'')+' '+(p.caption||'')+' '+p.name+' '+p.tag).toLowerCase().includes(q));return a}
 
-function postHTML(p){const u=curUser(),liked=u&&u.liked.includes(p.id),saved=u&&u.saved.includes(p.id),rep=u&&u.reposts.includes(p.id),own=u&&p.by===u.id,fol=u&&u.following.includes(p.by),s=safeSrc(p.src);
+function postHTML(p){const u=curUser(),liked=u&&u.liked.includes(p.id),saved=u&&u.saved.includes(p.id),rep=u&&u.reposts.includes(p.id),own=u&&(p.by===u.id||p.by===u.remoteId),fol=u&&u.following.includes(p.by),s=safeSrc(p.src);
   const filterStyle = p.filter && p.filter !== 'none' ? `filter:${p.filter};` : '';
   const transformStyle = p.transform ? `transform:${p.transform};` : '';
   const effectClass = p.effect && p.effect !== 'none' ? `fx-${p.effect}` : '';
@@ -2722,24 +2722,71 @@ ACT.seekVideo=(el,e)=>{
 VIEWS.stream=()=>{const a=feedPosts(),q=S.stream.q.trim();
   return`<div class="stream fillabs" data-pal="dark"><div class="stop"><div class="tabs" role="tablist"><button class="${S.stream.tab==='you'?'on':''}" data-act="sTab" data-t="you">${t('stream_tab_you')}</button><button class="${S.stream.tab==='friends'?'on':''}" data-act="sTab" data-t="friends">${t('stream_tab_friends')}</button></div>
   <form class="searchbar" data-form="ssearch" role="search">${ic('search')}<input name="q" value="${esc(S.stream.q)}" placeholder="${t('search_stream_ph')}" aria-label="Search content" autocomplete="off"></form><button class="icon-btn" data-act="newPost" aria-label="New post">${ic('plus')}</button>
-  ${q?`<div class="stream-engines"><span>${t('stream_search_web')}</span>${engines(q)}</div>`:''}</div>
+  </div>
   ${a.length?`<div class="feed" id="feed">${a.map(postHTML).join('')}</div>`:`<div class="stream-empty empty"><b>${S.stream.tab==='friends'?(curUser()?'Not following anyone yet':t('farm_login_btn')):t('no_stream_results')}</b><span>${S.stream.tab==='friends'?t('no_stream_friends'):'Try searching for another topic or create your own post.'}</span></div>`}</div>`};
 
+let sharedFeedKey='',sharedFeedLoadedAt=0,sharedFeedLoading=null,sharedFeedRequest=0;
+async function syncLegacyPosts(){
+  const u=curUser();
+  if(!u||!u.remoteId)return;
+  const pending=DB.posts.filter(item=>item.by===u.id&&!item._sharedToBackend&&((item.text||'').trim()||(item.caption||'').trim()));
+  for(const p of pending){
+    try{
+      await postsRequest('',{
+        client_id:String(p.id),
+        text:(p.text||'').slice(0,300),
+        caption:(p.caption||'').slice(0,120),
+        tag:(p.tag||'kilimo').slice(0,32)
+      });
+      p._sharedToBackend=true;save();
+    }catch(e){
+      toast(curLang()==='sw'?'Baadhi ya machapisho ya zamani hayakuweza kusawazishwa.':'Some older posts could not be synced.');
+      return;
+    }
+  }
+}
+async function loadSharedFeed(){
+  const search=S.stream.q.trim(),key=`${S.stream.tab}:${search}`;
+  if(sharedFeedLoading||sharedFeedKey===key&&Date.now()-sharedFeedLoadedAt<15000)return;
+  const requestId=++sharedFeedRequest;
+  sharedFeedLoading=(async()=>{
+    try{
+      await syncLegacyPosts();
+      const response=await fetch(`${AUTH_API_BASE}/posts?search=${encodeURIComponent(search)}&limit=100`,{headers:{'Accept':'application/json'}});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.detail||'Could not load posts.');
+      if(requestId!==sharedFeedRequest||S.view!=='stream'||search!==S.stream.q.trim())return;
+      SHARED_POSTS=(result.posts||[]).map(p=>({...p,_shared:true}));
+      SHARED_POSTS_LOADED=true;
+      sharedFeedKey=key;sharedFeedLoadedAt=Date.now();render();
+    }catch(e){
+      if(requestId===sharedFeedRequest&&S.view==='stream'){
+        toast(curLang()==='sw'?'Imeshindwa kupakia machapisho ya pamoja. Jaribu tena.':'Could not load the shared posts. Please try again.');
+      }
+    }finally{
+      if(requestId===sharedFeedRequest){
+        sharedFeedLoading=null;
+        if(S.view==='stream'&&(key!==`${S.stream.tab}:${S.stream.q.trim()}`||!SHARED_POSTS_LOADED))setTimeout(loadSharedFeed,0);
+      }
+    }
+  })();
+  await sharedFeedLoading;
+}
 POST.stream=()=>{const id=S.stream.focus;if(id){const el=$('#p_'+CSS.escape(id));if(el)el.scrollIntoView();S.stream.focus=null}
-  setTimeout(initStreamVideoPlayer,60);
+  setTimeout(initStreamVideoPlayer,60);loadSharedFeed();
 };
-ACT.sTab=el=>{S.stream.tab=el.dataset.t;render()};
+ACT.sTab=el=>{S.stream.tab=el.dataset.t;if(el.dataset.t==='you')S.stream.q='';render()};
 FORM.ssearch=f=>{S.stream.q=fv(f,'q').trim();render()};
 ACT.openPost=el=>{S.stream={tab:'you',q:'',focus:el.dataset.id};go('stream')};
 function refreshPost(id){const p=post(id),el=$('#p_'+CSS.escape(id));if(p&&el){const tEl=document.createElement('div');tEl.innerHTML=postHTML(p);el.replaceWith(tEl.firstElementChild);setTimeout(initStreamVideoPlayer,60)}}
-const refreshBy=by=>DB.posts.filter(p=>p.by===by).forEach(p=>refreshPost(p.id));
+const refreshBy=by=>DB.posts.concat(SHARED_POSTS).filter(p=>p.by===by).forEach(p=>refreshPost(p.id));
 
 ACT.like=el=>{if(needLogin('Please log in to like posts.'))return;const u=curUser(),p=post(el.dataset.id);if(!p)return;p.likedBy=p.likedBy||[];u.liked=u.liked||[];const i=p.likedBy.indexOf(u.id);if(i<0){p.likedBy.push(u.id);u.liked.push(p.id)}else{p.likedBy.splice(i,1);u.liked=u.liked.filter(x=>x!==p.id)}save();refreshPost(p.id)};
 ACT.save=el=>{if(needLogin('Please log in to save posts.'))return;const u=curUser(),id=el.dataset.id;u.saved=u.saved||[];if(u.saved.includes(id))u.saved=u.saved.filter(x=>x!==id);else{u.saved.push(id);toast(t('toast_saved'))}save();refreshPost(id)};
 ACT.repost=el=>{if(needLogin('Please log in to repost.'))return;const u=curUser(),p=post(el.dataset.id);if(!p)return;u.reposts=u.reposts||[];p.reposts=p.reposts||0;if(u.reposts.includes(p.id)){u.reposts=u.reposts.filter(x=>x!==p.id);p.reposts=Math.max(0,p.reposts-1)}else{u.reposts.push(p.id);p.reposts++;toast(t('toast_reposted'))}save();closeSheet();refreshPost(p.id)};
 ACT.follow=el=>{if(needLogin('Please log in to follow creators.'))return;const u=curUser(),id=el.dataset.id;if(id===u.id)return;u.following=u.following.includes(id)?u.following.filter(x=>x!==id):u.following.concat(id);save();if(el.closest('.sheet'))closeSheet();if(S.view==='stream')refreshBy(id);else if(S.view==='account')render()};
 
-ACT.viewCreator=el=>{const id=el.dataset.id,lu=DB.users[id],u=curUser();const n=creatorName(id),cnt=DB.posts.filter(p=>p.by===id).length;
+ACT.viewCreator=el=>{const id=el.dataset.id,lu=DB.users[id],u=curUser();const n=creatorName(id),cnt=DB.posts.filter(p=>p.by===id).length+SHARED_POSTS.filter(p=>p.by===id).length;
   if(lu&&lu.id!==(u&&u.id)&&!lu.priv.allowProfile)return sheet(n,'<div class="empty"><b>Private Profile</b>This creator has set their profile to private.</div>');
   const bio=lu?(lu.priv.shareInfo||(u&&u.id===lu.id)?lu.bio:''):'';
   sheet(n,`<div class="prof">${av(n,'lg',colorOf(id))}<b>${esc(lu?lu.handle:'')}</b>${bio?`<p>${esc(bio)}</p>`:''}<span class="muted small">${t('stat_posts')}: ${cnt}</span>${u&&u.id!==id?`<button class="btn sm" data-act="follow" data-id="${esc(id)}">${u.following.includes(id)?t('btn_following'):t('btn_follow')}</button>`:''}</div>`)};
@@ -2764,8 +2811,8 @@ ACT.shareChat=el=>{if(needLogin())return;const u=curUser(),id=el.dataset.id;shee
 ACT.shareTo=el=>{const p=post(el.dataset.id);if(!p)return;const url=location.href.split('#')[0]+'#post='+p.id;closeSheet();sendMsg(el.dataset.c,`${p.text||p.caption||'Post'}\n${url}`);toast('Shared to chat')};
 ACT.postMenu=el=>sheet('Post Menu',`<div class="menu"><button data-act="editPost" data-id="${esc(el.dataset.id)}">${ic('edit')} Edit post</button><button data-act="delPost" data-id="${esc(el.dataset.id)}">${ic('trash')} Delete post</button></div>`);
 ACT.editPost=el=>{const p=post(el.dataset.id);sheet('Edit Post',`<form class="form" data-form="editpost" data-id="${esc(p.id)}"><label class="lab">Message<textarea class="field" name="text" maxlength="200">${esc(p.text||'')}</textarea></label><label class="lab">Caption<input class="field" name="cap" maxlength="120" value="${esc(p.caption||'')}"></label><button class="btn">Save</button></form>`)};
-FORM.editpost=f=>{const p=post(f.dataset.id);if(!p)return;p.text=fv(f,'text').trim();p.caption=fv(f,'cap').trim();save();closeSheet();refreshPost(p.id)};
-ACT.delPost=el=>{DB.posts=DB.posts.filter(p=>p.id!==el.dataset.id);save();closeSheet();render();toast('Post deleted')};
+FORM.editpost=async f=>{const p=post(f.dataset.id);if(!p)return;const text=fv(f,'text').trim(),caption=fv(f,'cap').trim();if(p._shared){try{const result=await postsRequest(`/${encodeURIComponent(p.id)}`,{text,caption},'PATCH');Object.assign(p,result.post,{_shared:true});sharedFeedKey='';sharedFeedLoadedAt=0;closeSheet();render();return}catch(e){return toast(e.message)}}p.text=text;p.caption=caption;save();closeSheet();refreshPost(p.id)};
+ACT.delPost=async el=>{const p=post(el.dataset.id);if(!p)return;if(p._shared){try{await postsRequest(`/${encodeURIComponent(p.id)}`,null,'DELETE')}catch(e){return toast(e.message)}}DB.posts=DB.posts.filter(item=>item.id!==el.dataset.id);SHARED_POSTS=SHARED_POSTS.filter(item=>item.id!==el.dataset.id);save();closeSheet();render();toast('Post deleted')};
 
 let NP=null;
 let CAPCUT_STATE=null;
@@ -4132,10 +4179,16 @@ FORM.post=async f=>{
     return;
   }
 
-  // Upload video or media to backend if available
+  const u=curUser();
+  if(!u||!u.remoteId){
+    if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=curLang()==='sw'?'Chapisha':'Publish';}
+    return toast(curLang()==='sw'?'Ingia tena ili kuchapisha kwenye stream ya pamoja.':'Please sign in again to publish to the shared stream.');
+  }
+
+  // Store selected media on the shared backend so other users can access it.
   let finalSrc=NP?NP.src:null;
-  if(NP&&NP.file&&NP.kind==='video'){
-    if(submitBtn)submitBtn.textContent=curLang()==='sw'?'Inakata na kuhifadhi video...':'Processing & saving video...';
+  if(NP&&NP.file){
+    if(submitBtn)submitBtn.textContent=curLang()==='sw'?'Inapakia media...':'Uploading media...';
     try{
       const upUrl=`${API_BASE}/api/v1/media/upload?name=${encodeURIComponent(NP.file.name)}&start=${NP.trimStart||0}&end=${NP.trimEnd||0}`;
       const upRes=await fetch(upUrl,{
@@ -4143,22 +4196,16 @@ FORM.post=async f=>{
         headers:{'Content-Type':NP.file.type||'video/mp4'},
         body:NP.file
       });
-      if(upRes.ok){
-        const upData=await upRes.json();
-        if(upData.url)finalSrc=upData.url;
-      }
+      const upData=await upRes.json().catch(()=>({}));
+      if(!upRes.ok||!upData.url)throw new Error(upData.detail||(curLang()==='sw'?'Media haikuweza kupakiwa.':'Media upload failed.'));
+      finalSrc=`${API_BASE}${upData.url}`;
     }catch(e){
-      // Keep local blob if backend upload is unavailable
+      if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=curLang()==='sw'?'Chapisha':'Publish';}
+      return toast(e.message||(curLang()==='sw'?'Media haikuweza kupakiwa.':'Media upload failed.'));
     }
   }
 
-  const u=curUser();
-  DB.posts.unshift({
-    id:uid('p'),
-    by:u.id,
-    name:u.name,
-    handle:u.handle,
-    color:colorOf(u.id),
+  const postPayload={
     kind:NP?NP.kind:'text',
     src:finalSrc,
     text,
@@ -4176,12 +4223,20 @@ FORM.post=async f=>{
     trimEnd:NP?NP.trimEnd:0,
     speed:NP?NP.speed:1,
     audioTrack:NP?NP.audioTrack:'none',
-    bg:Math.floor(Math.random()*BGS.length),
-    ts:now(),
-    likedBy:[],
-    reposts:0,
-    comments:[]
-  });
+    bg:Math.floor(Math.random()*BGS.length)
+  };
+  if(submitBtn)submitBtn.textContent=curLang()==='sw'?'Inachapisha...':'Publishing...';
+  let published;
+  try{
+    const result=await postsRequest('',postPayload);
+    published={...result.post,_shared:true,color:colorOf(result.post.by)};
+  }catch(e){
+    if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=curLang()==='sw'?'Chapisha':'Publish';}
+    return toast(e.message);
+  }
+  SHARED_POSTS.unshift(published);
+  SHARED_POSTS_LOADED=true;
+  sharedFeedKey='';sharedFeedLoadedAt=0;
   const v=NP&&NP.kind==='video';
   NP=null;
   save();

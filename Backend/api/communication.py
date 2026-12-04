@@ -118,8 +118,20 @@ def connect() -> sqlite3.Connection:
             text TEXT NOT NULL,
             created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS comm_posts (
+            id TEXT PRIMARY KEY,
+            author_id TEXT NOT NULL REFERENCES comm_users(id) ON DELETE CASCADE,
+            client_id TEXT,
+            payload TEXT NOT NULL,
+            search_text TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS idx_comm_messages_conversation
             ON comm_messages(conversation_key, id);
+        CREATE INDEX IF NOT EXISTS idx_comm_posts_created
+            ON comm_posts(created_at DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_comm_posts_author
+            ON comm_posts(author_id, created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_comm_sessions_expiry
             ON comm_sessions(expires_at);
         CREATE INDEX IF NOT EXISTS idx_comm_user_activity_user
@@ -147,6 +159,13 @@ def connect() -> sqlite3.Connection:
             conn.execute(f"ALTER TABLE comm_users ADD COLUMN {col_name} {col_def}")
         except sqlite3.OperationalError:
             pass
+
+    post_columns = {row["name"] for row in conn.execute("PRAGMA table_info(comm_posts)")}
+    if "client_id" not in post_columns:
+        conn.execute("ALTER TABLE comm_posts ADD COLUMN client_id TEXT")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_comm_posts_client ON comm_posts(author_id, client_id)"
+    )
 
     # Ensure root Super Admin account exists and matches Admin@!mkulima123
     try:
